@@ -1,6 +1,6 @@
-# PKM-AI Draft v1 — Agent Handoff Document
+# PKM-AI Draft v1 (10% Stratified Sample) — Agent Handoff Document
 
-This document captures the exact state, canonical data/results, formatting constraints, XML structure, and open items for `article-drafts/v1.docx` so any downstream agent can continue editing, upgrading to `v2.docx`, or finalizing submission with zero guesswork.
+This document captures the exact state, canonical data/results, formatting constraints, XML structure, and open items for `article-drafts/v1.docx` (renewed from the completed **10% stratified sample run** saved in `fix/v2-10pct.ipynb`) so any downstream agent can continue editing or finalizing submission with zero guesswork.
 
 ---
 
@@ -8,12 +8,13 @@ This document captures the exact state, canonical data/results, formatting const
 
 | Path | Role | Status |
 | :--- | :--- | :--- |
-| `article-drafts/v1.docx` | Current PKM-AI manuscript draft (Indonesian + English abstract + Lampiran 1–5) | **Renewed & aligned with `fix/v2.ipynb`** |
+| `article-drafts/v1.docx` | Current PKM-AI manuscript draft (Indonesian + English abstract + Lampiran 1–5) | **Renewed & aligned with `fix/v2-10pct.ipynb` (10% run)** |
 | `article-drafts/v1-handoff.md` | This agent handoff specification | Current |
 | `article-template/namaketua_namaPT_PKM-AI (1).docx` | Official PKM-AI 2026 Word template | Source of truth for margins, headers/footers, styles, and Lampiran 1–5 |
-| `fix/v2.ipynb` | **Canonical executed experiment notebook** (44 cells, complete outputs & figures) | **Current ground truth** |
-| `fix/v1.ipynb` | Superseded notebook (had top 1–10 feature loop & `MaxAbsScaler`, cells 28–35 unexecuted) | Superseded |
-| `Drafts/` & `Drafts_CUDA/` | Exploratory drafts (`john.ipynb`, `without_feature_select.ipynb`, etc.) | Historical only — do not cite in `v1.docx` |
+| `fix/v2-10pct.ipynb` | **Canonical executed 10% notebook** (`23,537` rows, `20,400` fits, complete outputs & figures) | **Current ground truth (frozen copy of `fix/v2.ipynb`)** |
+| `fix/v2.ipynb` | Active working notebook (identical to `fix/v2-10pct.ipynb` at commit time) | Completed 10% run |
+| `fix/v1.ipynb` | Superseded notebook (had top 1–10 feature loop & `MaxAbsScaler`, unexecuted) | Superseded |
+| `Drafts/` & `Drafts_CUDA/` | Exploratory drafts (`john.ipynb`, `without_feature_select.ipynb`, CUDA engine) | Historical only — do not cite in `v1.docx` |
 | `introductory-paper/PhiUSIIL-...pdf` | Prasad & Chandra (2024), *Computers & Security* 136:103545 | Primary benchmark & literature source |
 | `Group 2_Dataset Registration and Research Design Framework.pdf` | Team registration, Subtema 6 alignment, student names & NIMs | Source of truth for authorship & scope |
 
@@ -26,11 +27,11 @@ This document captures the exact state, canonical data/results, formatting const
 
 ---
 
-## 2. Canonical Experimental Ground Truth (`fix/v2.ipynb`)
+## 2. Canonical Experimental Ground Truth (`fix/v2-10pct.ipynb`)
 
-Every number, table, and figure in `article-drafts/v1.docx` comes exclusively from `fix/v2.ipynb` (plus benchmark rows from Prasad & Chandra, 2024a).
+Every number, table, and figure in `article-drafts/v1.docx` comes exclusively from `fix/v2-10pct.ipynb` (plus benchmark rows from Prasad & Chandra, 2024a).
 
-### 2.1 Dataset & Cleaning (`fix/v2.ipynb` Cells 4–9)
+### 2.1 Dataset & Cleaning (Cells 4–9)
 - **Source:** UCI Machine Learning Repository ID `967` — PhiUSIIL Phishing URL (Website) Dataset (Prasad & Chandra, 2024a; 2024b).
 - **Raw shape:** `235,795` rows × `55` columns (`54` features + `label`; `FILENAME` excluded by UCI as role `Other`).
 - **Missing values:** `0`. **Exact full-row duplicates:** `0`.
@@ -39,7 +40,7 @@ Every number, table, and figure in `article-drafts/v1.docx` comes exclusively fr
   - Phishing (`0`): **`100,520`** (`42.71%`)
   - Legitimate (`1`): **`134,850`** (`57.29%`)
 - **Dropped Columns:**
-  - **4 string columns:** `URL` (`235,370` unique), `Domain` (`220,086` unique), `TLD` (`695` unique), `Title` (`197,782` unique) — high cardinality / non-numeric; structural properties already encoded numerically.
+  - **4 string columns:** `URL` (`235,370` unique), `Domain` (`220,086` unique), `TLD` (`695` unique), `Title` (`197,782` unique).
   - **3 external-data numeric features:** `URLSimilarityIndex`, `TLDLegitimateProb`, `URLCharProb` — derived from external Open PageRank Top 10M legitimate list; `URLSimilarityIndex` causes near-perfect separation / target leakage.
 - **Remaining numeric predictors:** **`47`** intrinsic features + `1` binary target (`df.shape == (235370, 48)`).
 
@@ -63,46 +64,50 @@ Pearson correlation $r$ and determination $R^2 = r^2$ against `label` across all
 - Key multicollinearity: `DomainTitleMatchScore` vs `URLTitleMatchScore` (`r = 0.96`, `R² = 0.92`).
 
 ### 2.3 Tuning & CV Design (Cells 23–30)
-- **Sample:** Stratified `SAMPLE_PCT = 0.01` (`random_state=0`) → **`2,353` rows**, `X.shape = (2353, 10)` cast to `float32`. *(Note: Cell 2 code has a stale comment `# 5% sampling` next to `SAMPLE_PCT = 0.01` — actual execution is 1%.)*
-- **CV:** `RepeatedStratifiedKFold(n_splits=5, n_repeats=5, random_state=0)` → **`25` folds** (`1,882` train / `471` test per fold; `11,765` cumulative OOF predictions).
-- **Pipeline:** `Pipeline([('scaler', ...), ('knn', KNeighborsClassifier(algorithm='brute', n_jobs=1))])` (prevents scaling leakage; brute-force on `float32` speeds vectorized distance on binary-heavy data).
-- **Search Space (`252` combinations × `25` folds = `6,300` fits):**
-  - **Scalers (3):** `MinMaxScaler`, `StandardScaler`, `RobustScaler` (`MaxAbsScaler` intentionally omitted because all 10 features are non-negative with minimum `0`, making it identical to `MinMaxScaler`).
+- **Sample:** Stratified `SAMPLE_PCT = 0.1` (`random_state=0`) → **`23,537` rows**, `X.shape = (23537, 10)` cast to `float32`.
+- **CV:** `RepeatedStratifiedKFold(n_splits=5, n_repeats=5, random_state=0)` → **`25` folds** (`18,829` train / `4,708` test per fold; `117,685` cumulative OOF predictions).
+- **Pipeline:** `Pipeline([('scaler', ...), ('knn', KNeighborsClassifier(algorithm='brute', n_jobs=1))])` with `GridSearchCV(..., n_jobs=8, pre_dispatch='n_jobs')` under `threadpool_limits(1)` + `parallel_backend('threading')`.
+- **Search Space (`816` combinations × `25` folds = `20,400` fits):**
+  - **Scalers (3):** `MinMaxScaler`, `StandardScaler`, `RobustScaler` (`MaxAbsScaler` omitted because all 10 features are non-negative with minimum `0`, making it identical to `MinMaxScaler`).
   - **Metrics (2):** `manhattan`, `euclidean`.
   - **Weights (2):** `uniform`, `distance`.
-  - **Odd $k$ (21 values):** `3, 5, ..., 43` (`max_k = floor(sqrt(1882)) = 43`).
+  - **Odd $k$ (68 values):** `3, 5, ..., 137` (`max_k = floor(sqrt(18,829)) = 137`).
+- **Total Tuning Runtime (Cell 30):** **`121m 33.02s` (`7,293.02` seconds)**.
 - **Ranking Criterion:** Primary = **Phishing Recall (`pos_label=0`)**, tie-breaker = **Macro F1**.
 
 ### 2.4 Tuning Results — All 12 `(Scaler, Metric, Weights)` Best-$k$ Setups (Cell 34)
 
 | Rank | Scaler | Metric | Weights | $k$ | Accuracy | Phishing Prec. | Phishing Recall (±SD) | Macro F1 (±SD) |
 |---:|---|---|---|---:|---:|---:|---:|---:|
-| 1 | **Standard** | **manhattan** | **uniform** | **9** | `0.973820` | `0.962879` | `0.976517 (±0.009389)` | `0.973300 (±0.005532)` |
-| 2 | **Robust** | **manhattan** | **distance** | **19** | `0.976542` | `0.968904` | `0.976517 (±0.009067)` | `0.976056 (±0.005668)` |
-| 3 | **Robust** | **euclidean** | **distance** | **19** | `0.976626` | `0.969300` | `0.976318 (±0.008706)` | `0.976141 (±0.005342)` |
-| 4 | Standard | euclidean | distance | 13 | `0.975862` | `0.967577` | `0.976318 (±0.011282)` | `0.975363 (±0.006012)` |
-| 5 | Standard | manhattan | distance | 19 | `0.975946` | `0.968320` | `0.975721 (±0.010929)` | `0.975445 (±0.005487)` |
-| 6 | Robust | euclidean | uniform | 9 | `0.973991` | `0.964213` | `0.975522 (±0.009431)` | `0.973467 (±0.005048)` |
-| 7 | MinMax | euclidean | uniform | 9 | `0.972971` | `0.961890` | `0.975522 (±0.009639)` | `0.972433 (±0.005527)` |
-| 8 | MinMax | manhattan | uniform | 9 | `0.972971` | `0.961890` | `0.975522 (±0.009942)` | `0.972433 (±0.005495)` |
-| 9 | Robust | manhattan | uniform | 9 | `0.973736` | `0.963992` | `0.975124 (±0.010244)` | `0.973206 (±0.005673)` |
-| 10 | Standard | euclidean | uniform | 9 | `0.973225` | `0.963402` | `0.974527 (±0.010838)` | `0.972683 (±0.005378)` |
-| 11 | MinMax | euclidean | distance | 43 | `0.973906` | `0.965573` | `0.973731 (±0.011477)` | `0.973364 (±0.005918)` |
-| 12 | MinMax | manhattan | distance | 43 | `0.973991` | `0.966141` | `0.973333 (±0.011422)` | `0.973448 (±0.006096)` |
+| 1 | **Standard** | **euclidean** | **uniform** | **7** | `0.981501` | `0.978078` | `0.978631 (±0.004445)` | `0.981100 (±0.001834)` |
+| 2 | **Standard** | **euclidean** | **distance** | **25** | `0.981425` | `0.977943` | `0.978591 (±0.003452)` | `0.981023 (±0.001461)` |
+| 3 | **Standard** | **manhattan** | **uniform** | **7** | `0.981527` | `0.978269` | `0.978492 (±0.004370)` | `0.981125 (±0.001731)` |
+| 4 | Standard | manhattan | distance | 27 | `0.981221` | `0.977801` | `0.978253 (±0.003431)` | `0.980814 (±0.001358)` |
+| 5 | Robust | manhattan | distance | 11 | `0.981111` | `0.977891` | `0.977895 (±0.004029)` | `0.980699 (±0.001494)` |
+| 6 | Robust | euclidean | distance | 9 | `0.980975` | `0.977636` | `0.977835 (±0.004141)` | `0.980561 (±0.001501)` |
+| 7 | Robust | manhattan | uniform | 5 | `0.980915` | `0.977552` | `0.977775 (±0.003869)` | `0.980500 (±0.001627)` |
+| 8 | Robust | euclidean | uniform | 5 | `0.980856` | `0.977435` | `0.977756 (±0.003644)` | `0.980440 (±0.001600)` |
+| 9 | MinMax | manhattan | distance | 11 | `0.980941` | `0.977921` | `0.977457 (±0.004077)` | `0.980525 (±0.001490)` |
+| 10 | MinMax | euclidean | distance | 11 | `0.980873` | `0.977898` | `0.977318 (±0.004049)` | `0.980455 (±0.001500)` |
+| 11 | MinMax | manhattan | uniform | 5 | `0.980677` | `0.977711` | `0.977039 (±0.004174)` | `0.980255 (±0.001782)` |
+| 12 | MinMax | euclidean | uniform | 5 | `0.980465` | `0.977567` | `0.976681 (±0.004108)` | `0.980037 (±0.001787)` |
 
-> **Important analytical nuance:** Rank 1 (`Standard + manhattan + uniform, k=9`) and Rank 2 (`Robust + manhattan + distance, k=19`) have identical Phishing Recall to 6 decimal places (`0.976517`), differing only at floating-point noise, while Rank 2/3 (`Robust + distance, k=19`) outperform Rank 1 on Accuracy (`+0.27%`/`+0.28%`), Phishing Precision (`+0.60%`/`+0.64%`), Macro F1 (`+0.28%`), and lower fold SD (`±0.0087`). Both are explicitly discussed in `v1.docx`.
+> **Key empirical findings at 10% (`23,537` rows):**
+> - **Strict scaler hierarchy:** `StandardScaler` swept Ranks 1–4, `RobustScaler` Ranks 5–8, and `MinMaxScaler` Ranks 9–12 across all metrics and weights.
+> - **Weights × $k$ behavior:** `uniform` peaks sharply at small $k$ (`5–7`) and degrades significantly as $k$ grows, whereas `distance` stays stable across larger $k$ (`9–27` optimal, remaining strong up to `k=137`) with ~22% lower fold-to-fold recall SD (`±0.0034–0.0035` vs `±0.0044`).
+> - **Top-3 comparison:** Rank 1 (`Standard + euclidean + uniform, k=7`) wins Phishing Recall (`0.978631`), Rank 2 (`Standard + euclidean + distance, k=25`) nearly ties Recall (`0.978591`) with lower variance (`±0.003452`), and Rank 3 (`Standard + manhattan + uniform, k=7`) edges out Accuracy (`0.981527`), Precision (`0.978269`), and Macro F1 (`0.981125`).
 
-### 2.5 Final Model Out-of-Fold Evaluation (`Standard + manhattan + uniform, k=9`, Cells 39–42)
-- **Cumulative OOF Confusion Matrix (`11,765` predictions across 25 folds):**
-  - `TP₀` (Actual Phishing → Pred Phishing): **`4,907`**
-  - `FN₀` (Actual Phishing → Pred Legitimate / *missed phishing*): **`118`** (`2.35%` of `5,025`)
-  - `FP₀` (Actual Legitimate → Pred Phishing / *false alarms*): **`190`** (`2.82%` of `6,740`)
-  - `TN₀` (Actual Legitimate → Pred Legitimate): **`6,550`**
+### 2.5 Final Model Out-of-Fold Evaluation (`Standard + euclidean + uniform, k=7`, Cells 39–42)
+- **Cumulative OOF Confusion Matrix (`117,685` predictions across 25 folds):**
+  - `TP₀` (Actual Phishing → Pred Phishing): **`49,189`**
+  - `FN₀` (Actual Phishing → Pred Legitimate / *missed phishing*): **`1,071`** (`2.13%` of `50,260`)
+  - `FP₀` (Actual Legitimate → Pred Phishing / *false alarms*): **`1,104`** (`1.64%` of `67,425`)
+  - `TN₀` (Actual Legitimate → Pred Legitimate): **`66,321`**
 - **Aggregate Metrics:**
-  - Accuracy: **`0.9738`** (`97.38%`)
-  - Phishing (0): Precision **`0.9627`**, Recall **`0.9765`**, F1 **`0.9696`**
-  - Legitimate (1): Precision **`0.9823`**, Recall **`0.9718`**, F1 **`0.9770`**
-  - Macro avg: Precision **`0.9725`**, Recall **`0.9742`**, **Macro F1 = `0.9733`**
+  - Accuracy: **`0.9815`** (`98.15%`)
+  - Phishing (0): Precision **`0.9780`**, Recall **`0.9787`**, F1 **`0.9784`** (support `50,260`)
+  - Legitimate (1): Precision **`0.9841`**, Recall **`0.9836`**, F1 **`0.9839`** (support `67,425`)
+  - Macro avg: Precision **`0.9811`**, Recall **`0.9812`**, **Macro F1 = `0.9811`**
 
 ---
 
@@ -129,15 +134,15 @@ Pearson correlation $r$ and determination $R^2 = r^2$ against `label` across all
   - **ABSTRAK:** ≤ 250 words (single-spaced, TNR 12pt), 5 keywords.
   - **ABSTRACT:** ≤ 250 words (single-spaced, TNR 12pt), 5 keywords.
   - **Daftar Pustaka:** 12 verified references, all published 2021–2024 (≤ 5 years for PKM-AI 2026), Harvard style, alphabetical, **all author names written in full (zero `et al.`/`dkk.`)**, `dan` before last author, italicized journal names, hanging indent `540` twips, 1.15 spacing. Every citation in the text matches Daftar Pustaka 1-to-1.
-- **Embedded Figures (extracted directly from `fix/v2.ipynb`):**
+- **Embedded Figures (extracted directly from `fix/v2-10pct.ipynb`):**
   - `rId101` (`word/media/gambar1_class_dist.png`): **Gambar 1** — Target class distribution (`Cell 11`).
   - `rId102` (`word/media/gambar2_heatmaps.png`): **Gambar 2** — Side-by-side Pearson $r$ & $R^2$ heatmaps (`Cell 16`).
-  - `rId103` (`word/media/gambar3_tuning_curves.png`): **Gambar 3** — 5×5 CV Phishing Recall & Macro F1 vs odd $k$ across 12 configs (`Cell 36`).
-  - `rId104` (`word/media/gambar4_confusion_matrix.png`): **Gambar 4** — Cumulative OOF Confusion Matrix (`Cell 42`).
+  - `rId103` (`word/media/gambar3_tuning_curves.png`): **Gambar 3** — 5×5 CV Phishing Recall & Macro F1 vs odd $k$ (`3–137`) across 12 configs (`Cell 36`).
+  - `rId104` (`word/media/gambar4_confusion_matrix.png`): **Gambar 4** — Cumulative OOF Confusion Matrix (`117,685` evaluations, `Cell 42`).
 - **Tables (PKM-AI horizontal-only borders, TNR 11pt bold caption above):**
   - **Tabel 1:** Top-10 $R^2$-selected features from 47 intrinsic predictors.
-  - **Tabel 2:** Best-$k$ summary for all 12 `(Scaler, Metric, Weights)` configurations (5×5-Fold CV).
-  - **Tabel 3:** Benchmark comparison of our leak-free KNN vs Prasad & Chandra (2024a).
+  - **Tabel 2:** Best-$k$ summary for all 12 `(Scaler, Metric, Weights)` configurations (5×5-Fold CV, 10% sample).
+  - **Tabel 3:** Benchmark comparison of our 10% leak-free KNN vs Prasad & Chandra (2024a).
 
 ---
 
@@ -152,17 +157,13 @@ Pearson correlation $r$ and determination $R^2 = r^2$ against `label` across all
 
 ---
 
-## 6. Open Items / Next Steps for `v2.docx` or Final Submission
+## 6. Remaining Open Items Before Submission
 
-1. **Fill institutional & personal placeholders in `v1.docx`:**
+1. **Fill institutional & personal placeholders in `article-drafts/v1.docx`:**
    - Author block: `[Nama Dosen Pendamping]`, `[Program Studi/Fakultas]`, `[Nama Perguruan Tinggi]`, `[Kota/Kabupaten, Provinsi]`, `[email_dosen@univ.ac.id]`.
    - Ucapan Terima Kasih & Kontribusi Penulis: replace bracketed placeholders.
    - Lampiran 1: complete Jenis Kelamin, Program Studi, TTL, Email, HP, Kegiatan Kemahasiswaan, Penghargaan, Dosen Pendamping biodata, dates, and wet signatures.
    - Lampiran 2: fill `[Program Studi]` / `[Bidang Ilmu]` and advisor name.
    - Lampiran 3–5: fill institutional fields, materai Rp10.000, signatures, and attach similarity check result (Turnitin/iThenticate).
-2. **Optional scientific upgrades (if revising `fix/v2.ipynb` → `v3.ipynb`):**
-   - Fix the minor comment typo in `fix/v2.ipynb` Cell 2 (`SAMPLE_PCT = 0.01 # 5% sampling` → `# 1% sampling`).
-   - Consider evaluating the winning `Standard+manhattan+uniform (k=9)` and runner-up `Robust+euclidean/manhattan+distance (k=19)` on a **larger stratified sample (e.g., 5–10%) or full 235,370-row 5-fold CV**, since KNN accuracy increases with training-set density.
-   - Consider **nested CV** (computing $R^2$ inside each training fold and using a held-out test split) to eliminate the slight optimism noted in `fix/v2.ipynb` Cell 43.
-   - Consider running **LightGBM / XGBoost without the 3 external-data features** for an apples-to-apples leak-free benchmark against KNN.
-   - Check whether the team wants `RobustScaler + manhattan + distance (k=19)` selected as `final_model` if tie-breaking tolerance (e.g. rounding recall to 4 decimals) is applied, since it ties Rank 1 at `0.9765` Phishing Recall while gaining `+0.28%` Macro F1 and `+0.60%` Phishing Precision.
+2. **Optional future-work extensions (out of scope for current v1, stopped at 10% per user instruction):**
+   - Nested CV (computing $R^2$ inside each training fold) + leak-free LightGBM/XGBoost comparison without the 3 external-data features.
